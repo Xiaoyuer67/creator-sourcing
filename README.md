@@ -2,11 +2,11 @@
 
 从 OOC、Zeta 的公开作品列表发现创作者（每次只抓没抓过的新作者），判断画风和黄暴尺度（排除色情露骨、血腥暴力），找作者公开的 Discord 社群链接和个人账号，和自己的 Discord 社群成员去重，导出给代理用的 Excel 名单。
 
-**[下载最新版 creator-sourcing.skill](https://github.com/Xiaoyuer67/creator-sourcing/releases/latest/download/creator-sourcing.skill)** · [版本记录](https://github.com/Xiaoyuer67/creator-sourcing/releases)
+**[下载最新版 creator-sourcing.zip](https://github.com/Xiaoyuer67/creator-sourcing/releases/latest/download/creator-sourcing.zip)** · [版本记录](https://github.com/Xiaoyuer67/creator-sourcing/releases)
 
 ## 安装
 
-`.skill` 是 ZIP 格式。解包后，把 `creator-sourcing/` 目录放到对应位置：
+下载的是标准 skill 压缩包，里面是 `creator-sourcing/` 文件夹（`SKILL.md` + `references/` + `scripts/`）。解压后把整个文件夹放到对应位置；也可以直接在 Claude 的 设置 → 功能（Skills）里上传这个 zip：
 
 | 客户端 | 用户级 skill 目录 |
 | --- | --- |
