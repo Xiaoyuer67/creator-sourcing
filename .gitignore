@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+creator_data/
+*.db
+*.db-*
+*.sqlite3
+*.sqlite3-*
+.env
+.DS_Store
