@@ -1,8 +1,8 @@
 """作者画像判断的进出口。判断本身由 Claude 按 references/judging.md 完成，脚本只负责准备材料和写回。
 
   python judge.py pending [--batch 15] [--all] [--covers 2]
-      把待判断的作者写到数据库旁的 judge/pending_XXX.json，
-      并下载前 2 部作品的封面到同一个 judge/covers/（材料里的 cover_file）
+      把还没判断（或判断后又重抓过）的作者整理成材料，写到数据库旁的 judge/pending_XXX.json，
+      并把每位作者前 2 部作品的封面下载到 judge/covers/（材料里的 cover_file）
   python judge.py import ~/.local/share/creator-sourcing/judge/result_001.json [--by claude]
       写回判断结果（JSON 数组），字段见 references/judging.md
 """

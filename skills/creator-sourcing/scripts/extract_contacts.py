@@ -7,15 +7,14 @@
 用法：
   python extract_contacts.py                      # 处理全部作者
   python extract_contacts.py --platform ooc --resolve-invites
-核验作者本人公开的联系方式并记入交付名单：
+手动补充（运营找到的）：
   python extract_contacts.py --add ooc <creator_id> discord_user someone_123 --source-url https://...
 """
 import argparse
-import json
 import re
 import sys
 
-from common import connect, dumps, get_json, now
+from common import connect, dumps, get_json, now, upsert
 
 INVITE = re.compile(r"(?:https?://)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com/invite)/([A-Za-z0-9-]{2,32})", re.I)
 DISCORD_USER_URL = re.compile(r"discord(?:app)?\.com/users/(\d{15,21})", re.I)
@@ -90,16 +89,12 @@ def find(text: str) -> list[tuple[str, str, str]]:
     return uniq
 
 
-def save(conn, platform, cid, typ, value, norm, source_url, field, extra=None, *, verified=False):
-    conn.execute(
-        """INSERT INTO contacts (platform, creator_id, type, value, normalized, source_url, source_field, extra, found_at, verified)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (platform, creator_id, type, normalized) DO UPDATE SET
-               value=excluded.value, source_url=excluded.source_url, source_field=excluded.source_field,
-               extra=COALESCE(excluded.extra, contacts.extra), found_at=excluded.found_at, verified=excluded.verified
-           WHERE contacts.verified=0 OR excluded.verified=1""",
-        (platform, cid, typ, value, norm, source_url, field, dumps(extra) if extra else None, now(), verified),
-    )
+def save(conn, platform, cid, typ, value, norm, source_url, field, extra=None):
+    upsert(conn, "contacts", {
+        "platform": platform, "creator_id": cid, "type": typ, "value": value, "normalized": norm,
+        "source_url": source_url, "source_field": field, "extra": dumps(extra) if extra else None,
+        "found_at": now(),
+    }, ("platform", "creator_id", "type", "normalized"))
 
 
 def resolve_invite(code: str) -> dict:
@@ -126,23 +121,19 @@ def main():
         p, cid, typ, val = a.add
         val = val.strip()
         if typ not in {"discord_server", "discord_user", "email", "x", "instagram", "other"}:
-            ap.error("--add 的联系方式类型不支持")
-        if not val or not a.source_url.startswith(("https://", "http://")):
-            ap.error("--add 需要联系方式和公开出处 --source-url")
+            ap.error("--add 的类型只能是 discord_server / discord_user / email / x / instagram / other")
+        if not val or not (a.source_url or "").startswith(("https://", "http://")):
+            ap.error("--add 需要联系方式本身，以及公开出处 --source-url（作者本人公开它的页面）")
+        # 允许直接贴邀请链接、主页链接：先用同一套规则识别，识别不了再按原样存
         norm = next((n for t, _, n in find(val) if t == typ), val if typ == "discord_server" else val.lower().lstrip("@"))
         extra = None
         if typ == "discord_server":
             if not re.fullmatch(r"[A-Za-z0-9-]{2,32}", norm):
-                ap.error("Discord 社群需要邀请码或邀请链接")
-            existing = conn.execute(
-                "SELECT extra FROM contacts WHERE platform=? AND creator_id=? AND type=? AND normalized=?",
-                (p, cid, typ, norm),
-            ).fetchone()
-            if not existing or not json.loads(existing["extra"] or "{}").get("valid"):
-                extra = resolve_invite(norm)
-        save(conn, p, cid, typ, val, norm, a.source_url, "已核验", extra, verified=True)
+                ap.error("Discord 社群请填邀请码或邀请链接")
+            extra = resolve_invite(norm)
+        save(conn, p, cid, typ, val, norm, a.source_url, "manual", extra)
         conn.commit()
-        print("已核对来源；邀请未确认有效，不导出" if extra and not extra["valid"] else "已核验联系方式")
+        print("已添加，但这个邀请链接已失效" if extra and extra.get("valid") is False else "已添加")
         return
 
     where, args = ("WHERE platform=?", [a.platform]) if a.platform else ("", [])

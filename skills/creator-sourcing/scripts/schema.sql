@@ -55,7 +55,6 @@ CREATE TABLE IF NOT EXISTS contacts (
   source_field  TEXT,                         -- 出处字段（bio / 作品简介…）、invite_inviter 或 manual
   extra         TEXT,                         -- JSON，例如 Discord 邀请解析出的服务器名、人数、是否有效
   found_at      TEXT,
-  verified    INTEGER NOT NULL DEFAULT 0,       -- 已核对作者公开来源，可用于交付
   PRIMARY KEY (platform, creator_id, type, normalized)
 );
 

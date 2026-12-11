@@ -1,4 +1,4 @@
-"""导出可联系的作者名单（Excel，可直接导入飞书表格），以及把运营改过的 Excel 导回库里。
+"""导出可筛选的作者名单（Excel），以及把运营改过的表导回库里。
 
 导出：
   python sheet.py export -o 名单.xlsx [筛选条件]
@@ -8,7 +8,7 @@
     --min-followers 1000
     --active-days 60             最近 N 天内有作品发布或更新
     --min-quality B              A 最好；B 表示 A、B 都要
-    --content clean,suggestive   允许的黄暴尺度，默认排除色情露骨、血腥暴力和待复核记录
+    --content clean,suggestive   允许的黄暴尺度，默认排除 色情露骨(explicit) 和 血腥暴力(gore)
     --member unmatched,insufficient   社群匹配状态，默认全部
     --has-discord                只要有 Discord（服务器或个人账号）的
     --outreach 未联系             联系状态
@@ -25,8 +25,8 @@
 import argparse
 import json
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from datetime import datetime, timedelta, timezone
 
 from common import connect, now, upsert
 
@@ -77,35 +77,48 @@ def effective(conn, c):
 
 
 def contacts_text(conn, c, shared):
-    rows = conn.execute("SELECT * FROM contacts WHERE platform=? AND creator_id=? AND verified=1 ORDER BY type",
+    rows = conn.execute("SELECT * FROM contacts WHERE platform=? AND creator_id=? ORDER BY type",
                         (c["platform"], c["creator_id"])).fetchall()
     servers, users, others = [], [], []
+    stated = {r["normalized"] for r in rows if r["type"] == "discord_user" and r["source_field"] != "invite_inviter"}
+    inviter_names = {(json.loads(r["extra"]) if r["extra"] else {}).get("username", "").lower(): r["normalized"]
+                     for r in rows if r["source_field"] == "invite_inviter"}
     for r in rows:
         extra = json.loads(r["extra"]) if r["extra"] else {}
         src = f"（出处：{r['source_field']} {r['source_url'] or ''}）".replace(" ）", "）")
         flag = "【多位作者共用，可能是平台或合作群】" if (r["type"], r["normalized"]) in shared else ""
         if r["type"] == "discord_server":
-            if extra.get("valid") is not True:
-                continue
-            info = f"{extra['guild_name']}（{extra.get('members')} 人）" if extra.get("guild_name") else ""
+            if extra.get("valid") is False:
+                info = "【链接已失效】"
+            elif extra.get("guild_name"):
+                info = f"{extra['guild_name']}（{extra.get('members')} 人）"
+            else:
+                info = ""
             servers.append(f"{flag}{info} https://discord.gg/{r['normalized']} {src}".strip())
         elif r["type"] == "discord_user":
-            users.append(f"{flag}{r['normalized']}{src}")
+            if r["source_field"] == "invite_inviter":
+                name = (extra.get("username") or "").lower()
+                if name not in stated:  # 和作者自述的用户名相同时，合并到自述那一行
+                    users.append(f"{r['value']}（服务器邀请人，未必是作者本人；ID {r['normalized']}）")
+            else:
+                also = f"；也是作者服务器的邀请人，ID {inviter_names[r['normalized']]}" if r["normalized"] in inviter_names else ""
+                users.append(f"{flag}{r['normalized']}{src[:-1]}{also}）")
         else:
             label = {"email": "邮箱", "x": "X", "instagram": "Instagram"}.get(r["type"], "其他")
             others.append(f"{flag}{label}：{r['value']} {src}")
-    return "\n".join(servers), "\n".join(users), "\n".join(others)
+    return ("\n".join(servers) or "待补充", "\n".join(users) or "待补充", "\n".join(others) or "待补充")
 
 
 def export(a):
-    output = Path(a.output).expanduser()
-    if output.suffix.lower() != ".xlsx":
-        sys.exit("作者名单请导出为 .xlsx")
     need_openpyxl()
+    a.output = str(Path(a.output).expanduser())
+    if not a.output.lower().endswith(".xlsx"):
+        sys.exit("作者名单请导出为 .xlsx")
+    Path(a.output).parent.mkdir(parents=True, exist_ok=True)
     cols = COLUMNS if a.full else [c for c in COLUMNS if c[0] in CORE]
     conn = connect()
     shared = {(r[0], r[1]) for r in conn.execute(
-        "SELECT type, normalized FROM contacts WHERE verified=1 GROUP BY type, normalized HAVING COUNT(DISTINCT creator_id) >= 3")}
+        "SELECT type, normalized FROM contacts GROUP BY type, normalized HAVING COUNT(DISTINCT creator_id) >= 3")}
     platforms = set(a.platform.split(",")) if a.platform else None
     langs = [x.strip().lower() for x in a.lang.split(",")] if a.lang else None
     genres = [x.strip().lower() for x in a.genre.split(",")] if a.genre else None
@@ -139,8 +152,6 @@ def export(a):
                 continue
         elif v["content_level"] not in allowed_content:
             continue
-        if j and "存疑" in (j["content_reason"] or "") and "content_level" not in ov:
-            continue
         if langs and not any(x in (v["language"] or "").lower() for x in langs):
             continue
         if genres and not any(x in (v["genres"] or "").lower() for x in genres):
@@ -156,7 +167,7 @@ def export(a):
         if member_ok and (not mm or mm["status"] not in member_ok):
             continue
         servers, users, others = contacts_text(conn, c, shared)
-        if not (servers or users or others) or (a.has_discord and not (servers or users)):
+        if a.has_discord and servers == "待补充" and users == "待补充":
             continue
         o = conn.execute("SELECT * FROM outreach WHERE platform=? AND creator_id=?",
                          (c["platform"], c["creator_id"])).fetchone()
@@ -190,17 +201,6 @@ def export(a):
         rows.append([row[h] for h, _ in cols])
         keys.append((c["platform"], c["creator_id"]))
 
-    output.parent.mkdir(parents=True, exist_ok=True)
-    write_xlsx(output, cols, rows, batches, skipped_unjudged)
-    if a.mark_sent:
-        conn.executemany("INSERT OR IGNORE INTO sent_log (platform, creator_id, file, sent_at) VALUES (?, ?, ?, ?)",
-                         [(p, cid, str(output), now()) for p, cid in keys])
-        conn.commit()
-        print(f"已把这 {len(keys)} 位标记为“已发给代理”，以后导出加 --exclude-sent 就不会再出现")
-    print(f"已导出 {len(rows)} 位作者 → {output}" + (f"（另有 {skipped_unjudged} 位未判断）" if skipped_unjudged else ""))
-
-
-def write_xlsx(output, cols, rows, batches, skipped_unjudged):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "作者名单"
@@ -229,7 +229,14 @@ def write_xlsx(output, cols, rows, batches, skipped_unjudged):
     ]:
         info.append(line)
     info.column_dimensions["A"].width, info.column_dimensions["B"].width = 26, 90
-    wb.save(output)
+    wb.save(a.output)
+    if a.mark_sent:
+        ts = now()
+        conn.executemany("INSERT OR IGNORE INTO sent_log (platform, creator_id, file, sent_at) VALUES (?, ?, ?, ?)",
+                         [(p, cid, a.output, ts) for p, cid in keys])
+        conn.commit()
+        print(f"已把这 {len(keys)} 位标记为“已发给代理”，以后导出加 --exclude-sent 就不会再出现")
+    print(f"已导出 {len(rows)} 位作者 → {a.output}" + (f"（另有 {skipped_unjudged} 位未判断，加 --unjudged 可包含）" if skipped_unjudged else ""))
 
 
 def do_import(a):
@@ -296,7 +303,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("export")
-    e.add_argument("-o", "--output", default="creator_data/作者名单.xlsx")
+    e.add_argument("-o", "--output", default="作者名单.xlsx")
     e.add_argument("--platform")
     e.add_argument("--lang")
     e.add_argument("--genre")

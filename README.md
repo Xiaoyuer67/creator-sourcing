@@ -1,6 +1,6 @@
 # creator-sourcing
 
-从 OOC、Zeta 的公开作品列表发现创作者，按作品样本判断画风和内容尺度，核对作者公开的 Discord、邮箱和社交账号，导出可联系的作者名单。
+从 OOC、Zeta 的公开作品列表发现创作者（每次只抓没抓过的新作者），判断画风和黄暴尺度（排除色情露骨、血腥暴力），找作者公开的 Discord 社群链接和个人账号，和自己的 Discord 社群成员去重，导出给代理用的 Excel 名单。
 
 **[下载最新版 creator-sourcing.skill](https://github.com/Xiaoyuer67/creator-sourcing/releases/latest/download/creator-sourcing.skill)** · [版本记录](https://github.com/Xiaoyuer67/creator-sourcing/releases)
 
@@ -26,8 +26,8 @@ npx skills update -g creator-sourcing
 
 需要 Python 3.10 或更新版本；导出 Excel 需要 `openpyxl`。可以在 omp 或 Claude Code 里说：
 
-> 用 creator-sourcing 从 OOC 找 10 位新作者。只收录有公开联系渠道的作者，正常优先、擦边备选，排除露骨、血腥和存疑的记录，导出 Excel。
+> 用 creator-sourcing 从 OOC 找 20 位新作者，判一下画风和黄暴尺度，找他们的 Discord，和我们社群去重，把有 Discord、不在群、没发过的导出来给代理。
 
-抓取公开资料不需要 Discord 机器人令牌。只有需要和自己的 Discord 成员名单匹配时，才使用有权限的机器人或管理员导出的 CSV。飞书交付直接导入原始 `.xlsx`，使用操作者已有权限的飞书账号。
+抓取公开资料不需要 Discord 机器人令牌。和社群去重需要社群机器人的令牌：在自己的终端里 `export DISCORD_BOT_TOKEN=...`，不要贴进对话，也不要写进文件；没有令牌时可以用管理员导出的成员 CSV。导出默认是 Excel，需要时可以再导入飞书表格。
 
 [查看完整 skill](skills/creator-sourcing/SKILL.md)

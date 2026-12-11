@@ -61,7 +61,7 @@ def main():
             continue  # 人工结论不覆盖
         accounts = conn.execute("SELECT * FROM contacts WHERE platform=? AND creator_id=? AND type='discord_user'",
                                 (c["platform"], c["creator_id"])).fetchall()
-        stated = [x for x in accounts if x["verified"] and x["source_field"] != "invite_inviter"]
+        stated = [x for x in accounts if x["source_field"] != "invite_inviter"]
         inviters = [x for x in accounts if x["source_field"] == "invite_inviter"]
 
         status, uid, evidence = None, None, []

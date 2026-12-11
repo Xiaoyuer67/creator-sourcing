@@ -1,33 +1,34 @@
 ---
 name: creator-sourcing
-description: 为创作者招募寻找其他平台的作者。从 AI 角色/互动故事平台（目前支持 OOC、Zeta；Tipsy、Popia、Cuddli 等待接入）抓取作者，判断画风和黄暴尺度（排除色情露骨、血腥暴力），找 Discord 社群链接和个人账号，按需和目标 Discord 社群成员去重，导出 Excel 并可导入飞书表格。用户提到找创作者、拉作者名单、竞品作者、招募作者、代理名单、作者的 Discord、黄暴尺度、和社群去重、看谁已经在群里，或者提到 OOC、Zeta、Tipsy 等平台的作者时，都应该使用这个 skill，即使没有明确说“抓取”。Use for sourcing creators from AI character-chat platforms, judging their art style and NSFW/gore level, finding their Discord, and deduplicating against members of a target Discord community.
+description: 为 Laffi 的代理招募找竞品平台的创作者。从 AI 角色/互动故事平台（目前支持 OOC、Zeta；Tipsy、Popia、Cuddli 等待接入）抓取作者，判断画风和黄暴尺度（排除色情露骨、血腥暴力），找 Discord 社群链接和个人账号，和我们 Discord 社群的成员去重，最后导出给代理用的 Excel 名单。用户提到找创作者、拉作者名单、竞品作者、招募作者、代理名单、作者的 Discord、黄暴尺度、和社群去重、看谁已经在群里，或者提到 OOC、Zeta、Tipsy 等平台的作者时，都应该使用这个 skill，即使没有明确说“抓取”。Use for sourcing creators from AI character-chat platforms, judging their art style and NSFW/gore level, finding their Discord, and deduplicating against our Discord members.
 ---
 
 # 创作者名单：抓取 → 画风与黄暴尺度 → Discord → 社群去重 → 导出
 
 ## 要交付什么
 
-交付飞书在线表格和同一份本地 Excel 名单。**至少有一条已核验的公开联系渠道才收录**；仅抓到作者主页或只看到作者提到 Discord，不算能联系。
+一张 Excel，每行一位作者。业务方要的字段按重要程度排列：
 
 | 字段 | 说明 |
 |---|---|
 | 来源平台、昵称、主页、粉丝量 | 抓取得到 |
-| **黄暴尺度** + 判断理由 | 正常优先，擦边列备选；默认排除色情露骨、血腥暴力和存疑记录 |
+| **黄暴尺度** + 判断理由 | 分正常、擦边、色情露骨、血腥暴力四档。**业务方明确不要色情露骨和血腥暴力的作者**，默认导出会排除这两档 |
 | **画风** | 看作品封面判断视觉风格，再加上内容基调 |
 | **Discord 社群链接、Discord 个人账号** | 主要的联系渠道 |
-| 其他联系方式 | 邮箱、作者本人的社交账号或公开联系表单。没有 Discord 也继续找这些渠道 |
-| **是否在社群** + 匹配依据 | 和目标 Discord 社群成员去重的结果 |
+| 其他联系方式 | 顺带记录（邮箱、X、Kakao 等），不用专门花力气去找 |
+| **是否在社群** + 匹配依据 | 和 Laffi Discord 成员去重的结果 |
 | 负责人、联系状态、备注 | 运营在表里填，用来避免几个代理重复联系同一个人 |
 
 题材、语言、质量、代表作属于扩展信息，导出时加 `--full` 才会出现。
 
-本地库保留所有抓过的平台和作者 ID，包括未入选的作者；否则下次会重复抓。人工确认的联系方式、尺度修正、负责人和联系状态不会被重新抓取覆盖。
+所有数据存在本地 SQLite 库里，重复运行只更新已有记录。人工填的内容（负责人、联系状态、修正过的尺度或画风、人工确认的匹配结论）单独保存，重新抓取不会覆盖。
 
 ## 准备
 
-- Python 3.10 以上。导出 Excel 需要 `openpyxl`。系统 Python 过旧时，用 `uv run --no-project --python 3.12 --with openpyxl -- python …`。
+- Python 3.10 以上。导出 Excel 需要 `pip install openpyxl`，其它脚本只用标准库。系统 Python 太旧时，用 `uv run --no-project --python 3.12 --with openpyxl -- python …` 运行。
 - 脚本在本 skill 目录的 `scripts/` 下，下文写作 `$S`。
-- 所有命令默认使用 **`~/.local/share/creator-sourcing/creators.db`**，换目录或更新 skill 不会换库。只有需要隔离数据时才设置 `CREATOR_DB`。旧目录里有库时，先做 SQLite 备份迁入默认位置；已有默认库不要覆盖，也不要从空库开始抓。
+- 数据库固定在 **`~/.local/share/creator-sourcing/creators.db`**，在哪个目录运行、skill 更新几次，用的都是同一个库。库里记着所有抓过的作者，“每次只抓新作者”全靠它，**不要删，也不要从空库重新开始**。只有需要隔离数据（比如测试）时才设置 `CREATOR_DB`。
+- 以前的版本把库放在当前目录的 `creator_data/creators.db`。发现旧库而默认位置还没有库时，先把旧库复制到默认位置再干活；默认位置已经有库时不要覆盖，告诉用户。
 - 请求之间默认间隔 1 秒，用 `CREATOR_REQUEST_INTERVAL` 调整。这些是别人的平台，不要调太快。
 
 ## 选平台：先看哪里能找到 Discord
@@ -66,7 +67,7 @@ python $S/fetch_zeta.py --source feed --lang ENGLISH --max-creators 30       # �
 ### 2. 判断黄暴尺度和画风
 
 ```bash
-python $S/judge.py pending        # 在数据库旁的 judge/ 生成 pending_XXX.json 并下载封面
+python $S/judge.py pending        # 在数据库旁的 judge/ 下生成 pending_XXX.json，并下载封面
 ```
 
 先读 `references/judging.md`。逐位作者打开 `cover_file` 看封面，再结合标签和简介，判断画风和黄暴尺度，两项都要写理由。结果存成同编号的 `result_XXX.json`，然后导入：
@@ -85,19 +86,13 @@ python $S/judge.py import ~/.local/share/creator-sourcing/judge/result_001.json
 python $S/extract_contacts.py --resolve-invites
 ```
 
-自动扫描只产出线索。核对作者在简介、作品介绍或作者自己链接的站点上公开的联系方式；邮箱或社媒也能独立满足收录条件。不要把图片 CDN、平台公共群、同名账号、邀请人或只有作品展示的主页当作作者联系方式。
+脚本从作者简介和作品简介里提取：Discord 服务器邀请链接、Discord 用户名或 ID，以及顺带的邮箱、X（包括日文写法 `🅧@id`、`X→@id`）、Instagram、lit.link、TikTok、Kakao 开放聊天。每条都记录出处。
 
-`--resolve-invites` 校验 Discord 邀请并记录社群、人数和邀请人。只有来源属实且确认有效的邀请才交付；社群不等于个人账号。核对后逐条写回，并带公开出处：
+`--resolve-invites` 会查出每个 Discord 服务器的名字、人数、链接是否失效，以及邀请人。如果作者自己写的用户名正好是他服务器的邀请人，就能确认这个账号是作者本人。
 
-```bash
-python $S/extract_contacts.py --add ooc <作者ID> discord_server <邀请码或邀请链接> --source-url <公开出处>
-python $S/extract_contacts.py --add ooc <作者ID> discord_user <用户名或ID> --source-url <公开出处>
-python $S/extract_contacts.py --add ooc <作者ID> email <邮箱> --source-url <公开出处>
-```
+跑完后看一眼识别出的 Discord 个人账号，有明显认错的要告诉用户。运营自己找到的联系方式，用 `extract_contacts.py --add <平台> <作者ID> discord_user <用户名> --source-url <出处>` 补进去。
 
-社媒使用 `x`、`instagram` 或 `other`；确认是作者本人公开的账号或联系方式再加。未核验的线索不导出。
-
-### 4. 和目标 Discord 社群去重（可选）
+### 4. 和 Laffi 社群去重
 
 ```bash
 python $S/discord_sync.py      # 拉成员。需要 DISCORD_BOT_TOKEN；服务器只有一个时会自动识别
@@ -110,24 +105,23 @@ python $S/match_members.py     # 匹配，并列出该交给代理的名单
 - **同名不算同一人**：只有作者自己公开的用户 ID 或唯一用户名和成员完全一致，才算“已确认在群”。显示名相同、服务器邀请人这类线索只作为候选，交给人工核对。
 - **汇报重点**：“有 Discord 个人账号、但不在群”的作者是最该交给代理的。“信息不足”通常是因为作者没公开 Discord，要跟用户讲清楚。
 
-### 5. 导出并交付飞书表格
+### 5. 导出
 
 ```bash
-python $S/sheet.py export --batch latest --exclude-sent -o 作者名单.xlsx
-python $S/sheet.py export --batch latest --content clean -o 优先联系名单.xlsx
+python $S/sheet.py export -o ~/Desktop/作者名单.xlsx                       # 核心列，排除色情露骨和血腥暴力
+python $S/sheet.py export -o 名单.xlsx --has-discord --member unmatched     # 有 Discord 且不在群：直接交给代理
+python $S/sheet.py export -o 全部.xlsx --content clean,suggestive,explicit,gore   # 包含黄暴，给运营复核尺度
 ```
-
-把交付的原 `.xlsx` 直接导入为**飞书在线表格**，保留工作表、表头顺序、字段和可编辑结构；不转文字文档或 Markdown。用已登录的飞书会话，在用户指定位置导入；未指定则用个人云盘，不改共享权限。飞书云盘点 **上传 → 导入为在线文档 → Microsoft Excel**；若弹出「选择上传的方式」，选 **表格**，不要选默认的「多维表格」。打开生成的表格对照工作表、表头和作者数，回传飞书链接及同一份本地 Excel。没有授权、没有入选作者或导入失败时，交付本地结果，不创建空表或声称已经同步。重发同一批前先核对已交付链接。
 
 **避免给代理重复的名单。**
 - `--batch latest`：只导出最近一个批次新抓到的作者。也可以写批次号，比如 `--batch 5,6`。
 - `--mark-sent`：把这次导出的人标记为“已发给代理”。只有当这份名单确实要发出去时才加，给运营复核用的导出不要加。
 - `--exclude-sent`：排除所有已经发过的人。
 
-只在明确要求「有 Discord 且不在群」时再用社群筛选，别把有邮箱或社媒的作者从默认名单排除：
+典型用法是“导出这批新捞的、有 Discord、不在群、没发过的，发给代理”：
 
 ```bash
-python $S/sheet.py export -o 给代理.xlsx --batch latest --has-discord --member unmatched --exclude-sent
+python $S/sheet.py export -o 给代理.xlsx --batch latest --has-discord --member unmatched,insufficient --exclude-sent --mark-sent
 ```
 
 其它筛选条件：`--platform`、`--min-followers`、`--active-days`、`--outreach 未联系`、`--full`（附带扩展列），完整列表看 `sheet.py export -h`。用户说的条件要翻译成参数，比如“只要干净的”就是 `--content clean`。
@@ -138,14 +132,19 @@ python $S/sheet.py export -o 给代理.xlsx --batch latest --has-discord --membe
 python $S/sheet.py import 作者名单.xlsx --editor <名字>
 ```
 
+交付物就是这份 Excel。**用户明确要求放到飞书时**，才把这份 `.xlsx` 导入为飞书在线表格：用用户自己已登录的飞书，在飞书云盘点 上传 → 导入为在线文档 → Microsoft Excel；弹出「选择上传的方式」时选「表格」，不要选默认的「多维表格」。导入后核对工作表、表头和作者数，再把链接给用户。不改共享权限；导入失败就交付本地 Excel，不要声称已同步。
+
 ## 交付时告诉用户
 
-- 抓了多少新作者、多少有已核验渠道并通过尺度筛选；正常和擦边分别多少。
-- 分开统计 Discord 社群、Discord 个人账号、邮箱和社媒；同一社群的不同邀请码不算多个社群。
-- 飞书表格链接和对应的本地 Excel 路径；若未发布，说清楚原因。只有实际发给代理时才记为已发，导入个人云盘不算。
+- 抓了哪些平台、多少位作者。
+- 黄暴尺度各档各有多少位，列出判为色情露骨或存疑的作者，并各附一句理由。
+- Discord 覆盖情况：多少位有社群链接，多少位公开了个人账号。
+- 去重结果三类各有多少，并列出“有个人账号但不在群”的名单。
+- 导出文件的完整路径，以及用了哪些筛选条件。
+- 平台方面的问题，比如接口有变化、某个字段抓不到。
 
 ## 边界
 
 - 只抓公开信息，只调用只读接口。不登录别人的账号，不在平台上点同意条款、关注、点赞，也不发私信。
-- 联系方式只记录作者本人公开的内容，并保留出处。
+- 联系方式只记录作者本人公开的内容，并保留出处。平台公共群、图片 CDN、同名但无法对应的账号，都不算作者的联系方式。
 - 代理专属的 Discord 邀请链接、按来源统计进群，不在本 skill 里做。用户问到时，按 `references/discord.md` 最后一节回答。

@@ -22,6 +22,7 @@ def now() -> str:
 
 
 def db_path() -> Path:
+    # 固定放在用户目录下：换工作目录、更新 skill 都不会换库，“只抓新作者”才能长期有效
     override = os.environ.get("CREATOR_DB")
     path = Path(override).expanduser() if override else Path.home() / ".local/share/creator-sourcing/creators.db"
     return path.resolve()
@@ -40,11 +41,8 @@ def connect() -> sqlite3.Connection:
 
 def _migrate(conn):
     """给旧库补上后加的列。"""
-    added = {
-        "contacts": [("extra", "TEXT"), ("verified", "INTEGER NOT NULL DEFAULT 0")],
-        "works": [("cover_url", "TEXT")],
-        "creators": [("first_run", "INTEGER")],  # 第一次入库的批次
-    }
+    added = {"contacts": [("extra", "TEXT")], "works": [("cover_url", "TEXT")],
+             "creators": [("first_run", "INTEGER")]}  # first_run：第一次被哪个批次抓到
     for table, cols in added.items():
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         for name, typ in cols:
